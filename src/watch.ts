@@ -7,7 +7,7 @@ import { chatHeader } from "./group.ts";
 import { pausedUntil, runCommand } from "./owner.ts";
 import { route, type Batch } from "./router.ts";
 import { describe } from "./vision.ts";
-import { arrange, chats, imageOf, items, noteSpeaker, PENDING, shot, whoOf, wxidOf, type Chat, type Item } from "./wechat.ts";
+import { arrange, chats, closeViewer, withUi, imageOf, items, noteSpeaker, PENDING, shot, whoOf, wxidOf, type Chat, type Item } from "./wechat.ts";
 
 const POLL_MS = 3_000;
 const QUIET_MS = 8_000; // 这人停 8 秒没再发就出一批
@@ -148,6 +148,7 @@ export async function watch(harness: Harness, group: Conversation) {
 				list = await chats(GROUPS);
 				console.error(`[值守] 盯着 ${list.map((c) => c.label).join("、") || "（没找到拆出来的群窗口）"}`);
 			}
+			await withUi(closeViewer); // 看图窗口残留会挡住群窗口，读不到新消息
 			const msgs = await readNew(list, !first, hist);
 			for (const m of msgs) {
 				const r = recent.get(m.chat) ?? [];

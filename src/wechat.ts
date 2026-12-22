@@ -316,6 +316,7 @@ async function openImage(chat: Chat, it: Item, path: string): Promise<string> {
 	const y = Math.round((Math.max(top(now) + 30, listTop + 10) + bottom) / 2); // 图在昵称下面，顶上被压住就取看得见的那段中间
 	const x = Math.round(now.ext[0] * SCALE + 100);
 	if (y >= bottom - 5) return `看得见的部分太小（y=${y}）`;
+	await closeViewer(); // 上次残留的先关，不然这一下点在它上面
 	xdo("mousemove", String(x), String(y), "click", "1");
 	for (let i = 0; i < 25; i++) {
 		await sleep(200);
@@ -323,11 +324,25 @@ async function openImage(chat: Chat, it: Item, path: string): Promise<string> {
 		if (!win) continue;
 		await sleep(1000); // 等大图下载、渲染完
 		shot(path, win);
-		xdo("key", "Escape");
-		await sleep(300);
+		await closeViewer();
 		return "";
 	}
+	await closeViewer(); // 超时后才冒出来的也关掉
 	return `点了 (${x},${y}) 5 秒没出看图窗口`;
+}
+
+/** 关掉看图窗口，关不掉就藏起来。偶尔按一次 Esc 关不掉，留着会挡住群窗口、读不到新消息。
+ *  先把焦点给它再按 Esc，三次还在就 unmap（不 kill：那是微信本体）。值守每轮也调一次清场。 */
+export async function closeViewer() {
+	for (let i = 0; i < 4; i++) {
+		const win = viewer();
+		if (!win) return;
+		if (i) console.error(`[看图] 看图窗口还开着，第 ${i + 1} 次关`);
+		if (i < 3) xdo("windowfocus", "--sync", win, "key", "Escape");
+		else xdo("windowunmap", win);
+		await sleep(400);
+	}
+	if (viewer()) console.error("[看图] 看图窗口关不掉");
 }
 
 // ---- 自动排群：微信重启后群窗口没了，从主窗口「会话」列表里双击拆出来，再左右排满屏 ----
@@ -361,9 +376,11 @@ async function sessions(groups: string[]) {
 /** 群窗口不够就从主窗口双击拆出来，然后所有群窗口从左到右排开、整屏高。返回排了几个。 */
 export const arrange = (groups: string[]) =>
 	withUi(async () => {
-		const have = (await chats(groups)).length;
 		const want = await sessions(groups);
-		if (have < want.length) {
+		// 微信刚登上还在加载时双击会落空，没拆齐就再来，最多三遍
+		for (let i = 0; i < 3; i++) {
+			const have = (await chats(groups)).length;
+			if (have >= want.length) break;
 			const main = xids("^微信$").sort((a, b) => winSize(b) - winSize(a))[0]; // 「微信」有两个，大的是主窗口
 			if (!main) throw new Error("没找到微信主窗口");
 			xdo("windowmove", main, "0", "0");
